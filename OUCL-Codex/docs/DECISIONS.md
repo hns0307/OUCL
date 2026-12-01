@@ -542,3 +542,5 @@
 ## 2026-12-01 Windows 安装与启动回归修复
 
 用户明确要求“完成Issue29，完成后提交pt”。本次 G2 维护授权覆盖 [#29](https://github.com/hns0307/OUCL/issues/29) 的 Windows 启动前复验修复、回归验证及拉取请求提交。
+
+Windows CI 的依赖审计发现 ESLint 的间接依赖 `cross-spawn@7.0.6` 受 [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) 影响。用户回复“批准依赖变更”，授权在 ESLint 现有兼容范围内将锁定版本更新为上游修复版 `7.1.0`。该版本使用 MIT 许可证，npm 解包体积为 21765 字节。
