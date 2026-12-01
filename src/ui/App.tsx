@@ -22,6 +22,7 @@ import { InstanceFolders } from './InstanceFolders.js';
 import { FirstRunGuide } from './FirstRunGuide.js';
 import { ToolsWorkspace } from './ToolsWorkspace.js';
 import { overviewSession } from './instance-overview.js';
+import { MultiplayerCenter } from './MultiplayerCenter.js';
 
 const NAV: { id: Page; label: keyof typeof MESSAGES }[] = [{ id: 'home', label: 'uiHome' }, { id: 'downloads', label: 'uiDownloads' }, { id: 'announcements', label: 'uiForum' }, { id: 'tools', label: 'uiToolbox' }, { id: 'settings', label: 'uiSettings' }];
 type DownloadTab = 'minecraft' | 'mod' | 'resourcepack' | 'shader' | 'library';
@@ -50,6 +51,7 @@ export function App() {
     refresh(); const timer = setInterval(refresh, 15000); document.addEventListener('visibilitychange', refresh);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
   }, [state.rootId, state.refreshGame]);
+  const [toolPage, setToolPage] = useState<'workspace' | 'multiplayer'>('workspace');
   const accountsFocus = useRef<HTMLDivElement>(null);
   const sessions = useGameSessions(has('game.v1'), state.rootId);
   const account = state.accounts.find(a => a.accountId === state.accountId); const instance = state.instances.find(i => i.instanceId === state.instanceId);
@@ -93,10 +95,18 @@ export function App() {
           kind={downloadTab === 'resourcepack' ? 'resourcepack' : downloadTab === 'shader' ? 'shader' : 'mod'} libraryOnly={downloadTab === 'library'} /></div>
         {state.page === 'downloads' && <TaskCenter key={state.rootId ?? 'no-root'} distributionExecutionEnabled={has('distribution.execute.v1')} />}
       </div>
-      {state.page === 'tools' && <ToolsWorkspace onlineEnabled={has('tools.isolated.v1')} distributionEnabled={has('distribution.preview.v1')}
+      {state.page === 'tools' && <>
+        <nav className="tabs feature-center-tabs" aria-label={MESSAGES.uiToolbox}>
+          <button type="button" aria-pressed={toolPage === 'workspace'} onClick={() => { setToolPage('workspace'); }}>{MESSAGES.uiToolbox}</button>
+          <button type="button" aria-pressed={toolPage === 'multiplayer'} onClick={() => { setToolPage('multiplayer'); }}>{MESSAGES.uiMultiplayerCenter}</button>
+        </nav>
+        {toolPage === 'workspace' && <ToolsWorkspace onlineEnabled={has('tools.isolated.v1')} distributionEnabled={has('distribution.preview.v1')}
         executionEnabled={has('distribution.execute.v1')} rootId={state.rootId}
         instanceId={instance?.state === 'ready' ? instance.instanceId : undefined}
         onTasks={() => { state.setPage('downloads'); void state.refreshGame(); }} />}
+        {toolPage === 'multiplayer' && <MultiplayerCenter enabled={has('multiplayer.v1')}
+          instanceNames={Object.fromEntries(state.instances.map(item => [item.instanceId, item.displayName]))} />}
+      </>}
       <div hidden={state.page !== 'announcements'}><ForumPage /></div><div hidden={state.page !== 'settings'}><SettingsPage enabled={has('settings.v1')} rootsEnabled={has('roots.v1')} downloadsEnabled={has('downloads.v1')} /></div>
       <footer className="page-footer"><span>OUCL</span><span>{MESSAGES.uiFooter}</span><span>0.4.0</span></footer>
     </main></div>

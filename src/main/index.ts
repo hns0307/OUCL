@@ -50,6 +50,10 @@ import { PROFILE_CAPABILITIES, PROFILE_CHANNELS, ProfileContractError } from '..
 import { handleProfiles } from '../ipc/profiles.js';
 import { profileDispatcher } from '../ipc/profiles-adapter.js';
 import { LaunchService } from '../services/launch/service.js';
+import { GameProcessService } from '../services/launch/process.js';
+import { createMultiplayerService, registerMultiplayerIpc } from './multiplayer.js';
+import type { MultiplayerService } from '../services/multiplayer/service.js';
+import { MULTIPLAYER_CAPABILITY } from '../shared/contracts/multiplayer.js';
 import { JavaRuntimeService, isJavaMetadataUrl } from '../services/java/runtime.js';
 import { GameAdapter } from '../ipc/game-adapter.js';
 import { handleGame } from '../ipc/game.js';
@@ -152,6 +156,7 @@ let modPlans: ModPlanService | undefined;
 let modInstalls: ModInstallTaskService | undefined;
 let instanceFolders: InstanceFolderService | undefined;
 let profiles: ProfileService | undefined;
+let multiplayer: MultiplayerService | undefined;
 let launches: LaunchService | undefined; let gameAdapter: GameAdapter | undefined; let closeWhenGamesExit = false;
 const javaSelections = new Map<string, Promise<string | undefined>>();
 const pendingSelections = new Set<string>();
@@ -182,7 +187,7 @@ function createWindow(): BrowserWindow {
   window.webContents.once('destroyed', () => { revokeExtensions(id); });
   window.webContents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => { if (mainFrame) revokeExtensions(id); });
   window.webContents.on('render-process-gone', () => { revokeExtensions(id); });
-  window.on('hide', () => { revokeExtensions(id, false); });
+  window.on('hide', () => { revokeExtensions(id, false); void multiplayer?.leave().catch(() => {}); });
   window.webContents.once('destroyed', () => { sessions.delete(id); fixedPackCoordinator?.removeSender(id); targetAdapter?.removeSender(id); installerAdapter?.removeSender(id); gameAdapter?.removeSender(id); for (const key of javaSelections.keys()) if (key.startsWith(`${id}:`)) javaSelections.delete(key); });
   window.webContents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => { if (mainFrame) { fixedPackCoordinator?.removeSender(id); targetAdapter?.removeSender(id); installerAdapter?.removeSender(id); gameAdapter?.removeSender(id); } });
   window.on('close', event => { if (launches?.hasRunningGames()) { event.preventDefault(); closeWhenGamesExit = true; window.hide(); } });
@@ -227,7 +232,13 @@ else void app.whenReady().then(async () => {
     await service.initialize(); installer = service;
     instanceFolders = new InstanceFolderService(storage);
     loaders = new LoaderService(loaderClient, service);
-    launches = new LaunchService(storage, profiles, service, undefined, undefined, processorJava); await launches.initialize();
+    const gameProcesses = new GameProcessService();
+    launches = new LaunchService(storage, profiles, service, gameProcesses, undefined, processorJava);
+    await launches.initialize();
+    if (process.platform === 'win32' && process.arch === 'x64') multiplayer = createMultiplayerService({
+      dataDirectory: path.join(app.getPath('userData'), 'multiplayer'), games: gameProcesses,
+      roomProcessPath: path.join(__dirname, 'oucl-room-process.exe'), archiveWorkerPath: path.join(__dirname, 'multiplayer-archive.cjs'),
+    });
     launches.onIdle(() => { if (closeWhenGamesExit) app.quit(); });
     const repository = storage;
     gameAdapter = new GameAdapter(launches, async () => { const root = await repository.readInstallation(); if (!root) throw new InstanceContractError('ROOT_UNAVAILABLE'); return root.data.rootId; });
@@ -294,8 +305,9 @@ else void app.whenReady().then(async () => {
     });
   } catch { /* Show a redacted unavailable state; never recreate a damaged repository. */ }
   if (storage?.supportsModTargets && mods && modInstalls && installerAdapter) targetAdapter = new TargetAdapter(storage, mods, modInstalls, distributionObservation);
+  registerMultiplayerIpc(() => multiplayer, trustedSender);
   ipcMain.handle(HANDSHAKE_CHANNEL, (event, input: unknown) => {
-    return negotiateHandshake(input, trustedSender(event), sessions.get(event.sender.id) ?? '', randomUUID(), roots && catalog ? [ROOTS_CAPABILITY, CATALOG_CAPABILITY, ONLINE_TOOLS_CAPABILITY, ...(distributionFetch ? [DISTRIBUTION_CAPABILITY] : []), ...(distributionRuntime ? [DISTRIBUTION_EXECUTION_CAPABILITY] : []), ...(installerAdapter ? [INSTANCES_CAPABILITY, INSTANCES_V2_CAPABILITY, ...(instanceFolders ? [INSTANCE_FOLDERS_CAPABILITY] : []), TASKS_CAPABILITY, 'downloads.v1' as const] : []), ...(profiles ? PROFILE_CAPABILITIES : []), ...(desktop ? ['desktop.v1' as const] : []), ...(gameAdapter ? GAME_CAPABILITIES : []), ...(resources ? ['resources.v1' as const] : []), ...(loaders ? [LOADERS_CAPABILITY] : []), ...(mods && installerAdapter ? [MODS_CAPABILITY] : []), ...(targetAdapter ? [TARGET_CAPABILITY] : []), ...(fixedPackCoordinator ? [PACK_CAPABILITY] : []), ...(maintenancePreviews && mods ? [MAINTENANCE_PREVIEW_CAPABILITY] : [])] : []);
+    return negotiateHandshake(input, trustedSender(event), sessions.get(event.sender.id) ?? '', randomUUID(), roots && catalog ? [ROOTS_CAPABILITY, CATALOG_CAPABILITY, ONLINE_TOOLS_CAPABILITY, ...(distributionFetch ? [DISTRIBUTION_CAPABILITY] : []), ...(distributionRuntime ? [DISTRIBUTION_EXECUTION_CAPABILITY] : []), ...(installerAdapter ? [INSTANCES_CAPABILITY, INSTANCES_V2_CAPABILITY, ...(instanceFolders ? [INSTANCE_FOLDERS_CAPABILITY] : []), TASKS_CAPABILITY, 'downloads.v1' as const] : []), ...(profiles ? PROFILE_CAPABILITIES : []), ...(multiplayer ? [MULTIPLAYER_CAPABILITY] : []), ...(desktop ? ['desktop.v1' as const] : []), ...(gameAdapter ? GAME_CAPABILITIES : []), ...(resources ? ['resources.v1' as const] : []), ...(loaders ? [LOADERS_CAPABILITY] : []), ...(mods && installerAdapter ? [MODS_CAPABILITY] : []), ...(targetAdapter ? [TARGET_CAPABILITY] : []), ...(fixedPackCoordinator ? [PACK_CAPABILITY] : []), ...(maintenancePreviews && mods ? [MAINTENANCE_PREVIEW_CAPABILITY] : [])] : []);
   });
   for (const channel of ONLINE_TOOLS_CHANNELS) ipcMain.handle(channel, async (event, input: unknown) => {
     const owner = BrowserWindow.fromWebContents(event.sender);
@@ -442,7 +454,9 @@ app.on('before-quit', event => {
   if (exiting) return;
   event.preventDefault(); if (shutdownInProgress) return; shutdownInProgress = true;
   void (async () => {
+    await multiplayer?.leave();
     if (launches && !await launches.close()) { closeWhenGamesExit = true; for (const window of BrowserWindow.getAllWindows()) window.hide(); shutdownInProgress = false; return; }
+    await multiplayer?.close();
     await distributionExecutionOwners.close();
     await Promise.all([...onlineToolAdapters.values()].map(adapter => adapter.dispose())); onlineToolAdapters.clear();
     for (const adapter of distributionAdapters.values()) await adapter.close(); distributionAdapters.clear();

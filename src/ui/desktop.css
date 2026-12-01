@@ -311,3 +311,5 @@ h1{font-size:25px}
 .download-settings{scroll-margin-top:90px}
 .download-settings .setting-row>strong{flex:1;min-width:90px}
 .download-settings .setting-row select{width:min(55%,280px);margin-top:0}
+
+.feature-center-tabs { flex-wrap: wrap; margin-bottom: 18px; }

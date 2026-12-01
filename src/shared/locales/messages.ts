@@ -152,6 +152,7 @@ export const MESSAGES = {
   uiStartHere: '从你的第一个世界开始',
   uiFirstInstall: '游戏目录会自动建立在 EXE 同级的 OUCL.games 中。到下载页安装 Minecraft，即可开始游戏。',
   uiOffline: '离线档案',
+  uiMultiplayerCenter: '联机中心',
   uiGuest: '冒险家',
   uiChooseProfile: '选择一个档案，准备出发',
   uiAddAccount: '＋ 新建离线档案',
