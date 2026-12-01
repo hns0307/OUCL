@@ -64,17 +64,20 @@ export async function verifyLaunchInputs(runtime: Runtime, record: RecordEnvelop
     const receipt = record.data.receipts?.find(item => item.area === view.area && item.path === view.path && item.artifactId === view.artifactId);
     const artifact = prepared.plan.artifacts.find(item => item.artifactId === view.artifactId); const object = record.data.objects?.[view.artifactId];
     if (!receipt || !artifact || !object) throw new GameProcessError('NEEDS_RECOVERY');
-    const target = viewTarget(directories, view); await lstat(path.join(target.directory, target.relative));
+    const target = viewTarget(directories, view); const file = path.join(target.directory, target.relative);
+    const entry = await lstat(file);
     if (nativeBaseline) {
-      const file = path.join(target.directory, target.relative); const entry = await lstat(file);
-      const source = path.join(layout.storeDirectory, 'objects', 'sha256', object.digest.slice(0, 2), object.digest);
-      await guardDirectory(path.dirname(file));
+      const parent = await guardDirectory(path.dirname(file));
+      let verifiedFile = file;
       if (receipt.mode === 'symlink') {
-        if (!entry.isSymbolicLink() || path.resolve(path.dirname(file), await readlink(file)) !== source) throw new GameProcessError('NEEDS_RECOVERY');
-        await guardDirectory(path.dirname(source));
-        const origin = await lstat(source); if (!origin.isFile() || origin.isSymbolicLink()) throw new GameProcessError('NEEDS_RECOVERY');
+        if (!entry.isSymbolicLink()) throw new GameProcessError('NEEDS_RECOVERY');
+        // FileViewService records the canonical object path, including expanded Windows 8.3 names.
+        const objectDirectory = await guardDirectory(path.join(layout.storeDirectory, 'objects', 'sha256', object.digest.slice(0, 2)));
+        verifiedFile = path.join(objectDirectory, object.digest);
+        if (path.resolve(parent, await readlink(file)) !== verifiedFile) throw new GameProcessError('NEEDS_RECOVERY');
+        const origin = await lstat(verifiedFile); if (!origin.isFile() || origin.isSymbolicLink()) throw new GameProcessError('NEEDS_RECOVERY');
       } else if (!entry.isFile() || entry.isSymbolicLink() || entry.nlink !== 1) throw new GameProcessError('NEEDS_RECOVERY');
-      const measured = await runtime.hashes.hash(receipt.mode === 'symlink' ? source : file, { maximumBytes: object.size, signal });
+      const measured = await runtime.hashes.hash(verifiedFile, { maximumBytes: object.size, signal });
       if (measured.size !== object.size || measured.sha256 !== object.digest) throw new GameProcessError('NEEDS_RECOVERY');
     } else {
       await runtime.views.materialize(target.directory, target.relative, artifactSpec(artifact), object, { mode: 'prefer-link', signal, existing: {

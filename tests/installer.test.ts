@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { crc32 } from 'node:zlib';
@@ -427,7 +427,23 @@ test('prepared launch final verification succeeds with every materialization and
     views.materialize = async () => { writes++; throw new Error('UNEXPECTED_MATERIALIZE'); };
     const extractor = new NativeExtractor(entry); extractor.run = async () => { writes++; throw new Error('UNEXPECTED_EXTRACT'); };
     const record = (await f.storage.readInstance(ready.instance.instanceId))!;
-    const result = await verifyLaunchInputs({ dataDirectory: f.dataDirectory, rootId, hashes, extractor, views }, record, witness.prepared, signal, undefined, witness.nativeFiles);
+    const runtime = { dataDirectory: f.dataDirectory, rootId, hashes, extractor, views };
+    const verify = () => verifyLaunchInputs(runtime, record, witness.prepared, signal, undefined, witness.nativeFiles);
+    const result = await verify();
     assert.deepEqual(result.nativeFiles, witness.nativeFiles); assert.ok(result.nativeFiles.length > 0); assert.equal(writes, 0);
+
+    const client = witness.layout.jar;
+    const bytes = await readFile(client);
+    if ((await lstat(client)).isSymbolicLink()) {
+      const other = path.join(f.root, 'unexpected-client.jar');
+      await writeFile(other, bytes);
+      await unlink(client);
+      await symlink(other, client, 'file');
+    } else {
+      await chmod(client, 0o666);
+      await writeFile(client, Buffer.alloc(bytes.length));
+    }
+    await assert.rejects(verify, { code: 'NEEDS_RECOVERY' });
+    assert.equal(writes, 0);
   } finally { await hashes.close(); await f.close(); }
 });
