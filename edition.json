@@ -1,0 +1,13 @@
+{
+  "sdkVersion": 1,
+  "bundled": [
+    "oucl.distribution-preview",
+    "oucl.distribution-execution",
+    "oucl.forum",
+    "oucl.campus-workbench",
+    "oucl.campus-notice"
+  ],
+  "enabledByDefault": [
+    "oucl.forum"
+  ]
+}

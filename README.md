@@ -1,41 +1,29 @@
-# OUCL
+# OUCL 社团插件
 
-OUCL 是面向高校社团的 Minecraft Java 版桌面启动器，提供游戏下载、安装、启动和隔离实例管理。
+OUCL 是 [KnitCraftLauncher](https://github.com/hns0307/KnitCraftLauncher) 的社团版插件仓库。KnitCraftLauncher 负责游戏下载、Java、账号、实例、任务与 Windows 打包。校园版沿用主版的插件清单，并追加本仓库的插件。
 
-## 下载与首次启动
+| 插件 | 功能 |
+| --- | --- |
+| `forum` | 论坛入口、本地草稿与可替换的数据源 |
+| `campus-notice` | 社团公告示例、首页卡片和首页替换 |
+| `campus-workbench` | 社团工作台和配色示例 |
+| `distribution-preview` | 校验签名并预览社团整合包差异 |
+| `distribution-execution` | 经用户确认安装、更新和恢复受管社团包 |
 
-1. 下载 Windows x64 便携版（如 `OUCL-0.5.0.exe`），放到有写入权限的目录后双击。EXE 未签名，发行页提供 SHA-256 供核对。 [下载最新版](https://github.com/hns0307/OUCL/releases/latest)
-2. 首次启动时保持联网，OUCL 会下载并校验 Electron 运行时。EXE 同级的 `OUCL.runtime/` 存放运行文件，`OUCL.games/` 是默认游戏目录。可在 **设置** 中查看当前游戏存放位置。
-3. 打开 **下载 → Minecraft**，选择游戏版本，在 **安装确认** 中设置实例名称并点击 **确认安装**。在下载页的 **任务记录** 查看进度。
-4. 回到 **首页**，新建或选择离线档案，选中已安装的实例并点击 **启动游戏**。缺少兼容的 Java 时，OUCL 会按需下载。离线档案适用于单机和允许离线模式的服务器。
+论坛默认启用，其余插件可从内置插件页面启用。分发执行还需要受信发布者配置和已登记的游戏目录。
 
-## 功能与使用条件
+## 构建 OUCL
 
-- **游戏与资源**支持原版及可用的 Fabric、Quilt 组合。Forge 支持 Minecraft 1.20.1，NeoForge 支持 1.21.1。可从 Modrinth 下载 Mod、资源包和光影包到资源库。
-- **网站中心**可浏览公开 HTTPS 网站，并将受支持的 Modrinth v1 整合包（`.mrpack`）导入为独立实例。
-- **账号与皮肤**支持兼容的 HTTPS 皮肤站。Microsoft 登录需要通过 `OUCL_MICROSOFT_CLIENT_ID` 配置获准访问 Minecraft Java 游戏服务的公共客户端 ID。
-- **联机中心**需先导入项目指定的 EasyTier Windows x64 发行包。跨网络时，房主和来宾需配置同一获准的私有 EasyTier 节点。
-
-在 **工具箱** 可打开各功能中心。 [配置步骤和实测范围](docs/FEATURE_CENTERS.md)
-
-## 从源码运行
-
-在 Windows x64 上准备 Git 和 Node.js（`>=24.21.0 <25`）。以下 PowerShell 命令按项目声明安装固定版本的 pnpm、项目依赖和 Electron。 [版本要求](package.json)
+在 KnitCraftLauncher 源码目录初始化 `.oucl-plugins` 子模块，然后选择校园版。
 
 ```powershell
-git clone https://github.com/hns0307/OUCL.git
-Set-Location OUCL
-npm install --global (node -p "require('./package.json').packageManager")
+git submodule update --init .oucl-plugins
 pnpm install --frozen-lockfile
 pnpm exec install-electron
-pnpm build
-pnpm start
+$env:OUCL_EDITION = 'campus'
+pnpm package:exe
 ```
 
-`pnpm check` 依次执行类型检查、Lint、测试和构建。在配有 Windows PowerShell 和 .NET Framework C# 编译器的 Windows x64 上，运行 `pnpm package:exe` 可生成 `release/OUCL-<版本>.exe`。
+Windows 打包产生 `release/OUCL-<版本>.exe`。便携版继续使用原有 `OUCL.runtime/profile` 和 `OUCL.games`，可以在原目录用新版启动。开发和验收流程见主仓库的 [构建指引](https://github.com/hns0307/KnitCraftLauncher#构建-oucl-社团版)。
 
-## 贡献与问题反馈
-
-- 贡献前请查看当前任务安排和仓库规范。 [任务计划](OUCL-Codex/docs/TASK_PLAN.md) · [协作规则](AGENTS.md) · [决策记录](OUCL-Codex/docs/DECISIONS.md) · [开发流程](OUCL-Codex/docs/DEVELOPMENT.md)
-- 查阅仓库结构及验证记录。 [项目目录](docs/PROJECT_LAYOUT.md) · [工程契约](docs/contracts/) · [历史验收](docs/acceptance/README.md)
-- 反馈问题时请附上 OUCL 版本、Windows 版本和复现步骤。 [GitHub Issues](https://github.com/hns0307/OUCL/issues)
+旧版启动器可从 [OUCL Releases](https://github.com/hns0307/OUCL/releases) 获取。原工程、验收证据与维护记录可在 [历史快照](https://github.com/hns0307/OUCL/tree/d09544d7dc63c7607c44765c3669d6b3f71d46cb) 查看。

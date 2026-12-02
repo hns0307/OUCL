@@ -1,4 +1,0 @@
-{
-  "command": "node ../../node_modules/typescript/bin/tsc --noEmit",
-  "exitCode": 0
-}
