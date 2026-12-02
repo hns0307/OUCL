@@ -132,3 +132,21 @@ textarea{font:inherit;font-size:13px;padding:12px;border:1px solid var(--outline
   .first-run-steps button { display: block; margin: 8px 0 0; }
   .appearance-settings .save-row { flex-wrap: wrap; }
 }
+
+.workbench-preferences{display:grid;gap:10px;margin:20px 0}
+.workbench-preferences label{display:flex;align-items:center;gap:8px}
+.workbench-preferences input{margin:0}
+.home-main[hidden]{display:none}
+.app-shell[data-navigation=end] .top-nav{margin-inline-start:auto}
+.app-shell[data-sidebar=right]{--workbench-sidebar-width:220px}
+.app-shell[data-sidebar=right] .workspace{grid-template-columns:minmax(0,1fr) var(--workbench-sidebar-width)}
+.app-shell[data-sidebar=right] .sidebar{grid-column:2;grid-row:1;border-right:0;border-left:1px solid var(--line)}
+.app-shell[data-sidebar=right] .main-content{grid-column:1;grid-row:1}
+.app-shell[data-sidebar=right].sidebar-collapsed{--workbench-sidebar-width:72px}
+@media(max-width:900px){
+  .app-shell[data-sidebar=right]{--workbench-sidebar-width:180px}
+  .app-shell[data-sidebar=right].sidebar-collapsed{--workbench-sidebar-width:65px}
+}
+@media(max-width:740px){
+  .app-shell[data-sidebar=right]{--workbench-sidebar-width:155px}
+}

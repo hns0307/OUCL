@@ -10,6 +10,8 @@ import { profileFailure } from '../../src/shared/contracts/profiles.js';
 import { MESSAGES as m } from '../../src/shared/locales/messages.js';
 import { MULTIPLAYER_MESSAGES as room } from '../../src/shared/locales/multiplayer-messages.js';
 import { App } from '../../src/ui/App.js';
+import { EXAMPLE_RENDERER_PLUGINS } from '../../src/ui/workbench-examples.js';
+import type { RendererPlugin } from '../../src/ui/renderer-plugins.js';
 import { useLauncher } from '../../src/ui/launcher-state.js';
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -52,7 +54,8 @@ export async function verifyMaintenance() {
   const tasks: TaskSnapshot[] = rows.slice(2).map(row => ({ taskId: row.taskId, kind: 'download', state: 'needsRecovery', stage: 'needsRecovery', bytesDone: 0, revision: 2 }));
   const added: ResourcePayloads['resources:addToInstance'][] = [], retries: ResourcePayloads['resources:download'][] = [];
   const bridge = {
-    handshake: async () => success({ selectedVersion: 1, sessionId: crypto.randomUUID(), capabilities: ['roots.v1', 'instances.v1', 'accounts.v1', 'accounts.online.v1', 'multiplayer.v1', 'settings.v1', 'downloads.v1', 'resources.v1'] }),
+    handshake: async () => success({ selectedVersion: 1, sessionId: crypto.randomUUID(), capabilities: ['roots.v1', 'instances.v1', 'accounts.v1', 'accounts.online.v1', 'multiplayer.v1', 'settings.v1', 'downloads.v1', 'resources.v1', 'catalog.v1'] }),
+    catalog: async () => success({ page: { items: [{ mcVersionId: '1.20.1', type: 'release', releaseTime: '2023-06-12T00:00:00.000Z', status: 'verified' }] }, fetchedAt: '2026-12-02T00:00:00.000Z', cached: true }),
     listRoots: async () => { rootReads++; return success({ items: [{ rootId, label: 'Removable', available }] }); },
     listAccounts: async () => success({ items: [{ accountId: offline, kind: 'offline', displayName: 'Offline', gameName: 'Offline', ready: true }] }),
     onlineAccounts: async action => {
@@ -88,7 +91,14 @@ export async function verifyMaintenance() {
     downloadResource: async (_id, input) => { retries.push(input); return success({ taskId: crypto.randomUUID() }); },
   } satisfies Partial<LauncherBridge>;
   Object.defineProperty(window, 'oucl', { value: bridge });
-  const react = createRoot(element('#root')); react.render(<App />);
+  const invalidPlugins: RendererPlugin[] = [
+    { id: 'missing', requires: ['packs.fixed-preview.v1'], route: { label: 'Missing', Page: () => null } },
+    { id: 'duplicate', route: { label: 'Conflicting route A', Page: () => null } },
+    { id: 'duplicate', route: { label: 'Conflicting route B', Page: () => null } },
+  ];
+  const plugins = [...EXAMPLE_RENDERER_PLUGINS, ...invalidPlugins];
+  const react = createRoot(element('#root'), { onCaughtError: () => undefined });
+  react.render(<App rendererPlugins={plugins} />);
   await until(() => rootReads && document.querySelector('.first-run-guide'), 'Initial root read');
   async function recheck() {
     if (!document.querySelector('.first-run-guide')) await button('.first-run-reopen', m.firstRunReopen);
@@ -109,10 +119,52 @@ export async function verifyMaintenance() {
   check(useLauncher.getState().accountId === online, 'Online role lost');
   signedOut = true; await recheck(); await until(() => useLauncher.getState().accountId === offline, 'Confirmed sign-out');
 
+  top('downloads'); await button('.version-select', m.selectVersion);
   top('tools'); await tools(m.uiAccountCenter); await button('.online-accounts button', m.microsoftSignIn);
   await tools(m.uiSkinCenter); await tools(m.uiAccountCenter);
+  const selectedInstance = useLauncher.getState().instanceId;
+  const previousAccountPanel = element('.online-accounts');
+  const draft = element<HTMLInputElement>('.install-layout input[maxlength="80"]');
+  edit(draft, 'Workbench draft');
+  const enable = (id: string) => element<HTMLInputElement>(`[data-plugin-example="${id}"]`).click();
+  const shell = element<HTMLElement>('.app-shell');
+  const viewport = element('.main-content');
+  top('settings'); await delay(15); enable('pages');
+  const exampleRoute = 'plugin:oucl.example-pages';
+  await until(() => document.querySelector(`[data-page="${exampleRoute}"]`), 'Missing example route');
+  check(!document.querySelector('[data-page="plugin:missing"], [data-page="plugin:duplicate"]'), 'Invalid contribution was exposed');
+  top('home'); await until(() => document.querySelector('[data-example-card]'), 'Missing example card');
+  await button('[data-example-card] button', m.uiPluginExamplePage); await until(() => document.querySelector('[data-example-page]'), 'Missing example page');
+  await button('[data-example-page] button', m.uiDownloads);
+  check(useLauncher.getState().page === 'downloads', 'Example route did not call host navigation');
+  const taskIds = useLauncher.getState().tasks.map(task => task.taskId).join(',');
+  top('settings'); await delay(15); enable('home'); enable('workbench');
+  top('home');
+  await until(() => shell.dataset.workbench === 'oucl.example-workbench' && document.querySelector('[data-example-home]'), 'Missing replacement contributions');
+  check(element('.main-content') === viewport && element('.online-accounts') === previousAccountPanel, 'Layout replaced a persistent host region');
+  check(useLauncher.getState().accountId === offline && useLauncher.getState().instanceId === selectedInstance, 'Workbench switch changed selections');
+  check(element('[data-example-home]').textContent?.includes('Second'), 'Replacement did not use the selected instance');
+  check(draft.value === 'Workbench draft', 'Workbench switch lost installation draft');
+  check(taskIds.length > 0, 'The fixture did not load task records');
+  top('downloads'); await until(() => useLauncher.getState().tasks.map(task => task.taskId).join(',') === taskIds, 'Task identities changed');
+  check(element('.install-layout input[maxlength="80"]') === draft, 'Installation form was remounted');
+  top('tools'); await tools(m.uiAccountCenter);
   await button('.online-accounts button', m.microsoftCancel); await button('.online-accounts button', m.microsoftSignIn);
   check(starts === 2, 'Could not start a new login'); await button('.online-accounts button', m.microsoftCancel);
+
+  const broken: RendererPlugin = { id: 'broken', order: -1, Home: () => { throw new Error('Expected sample render failure'); } };
+  react.render(<App rendererPlugins={[broken, ...plugins]} />);
+  top('home'); await until(() => document.querySelector('[data-home="oucl.home"]'), 'Home did not recover from an extension failure');
+  check(element('.main-content') === viewport, 'Error boundary remounted the workbench content');
+  top(exampleRoute);
+  await until(() => useLauncher.getState().page === exampleRoute, 'Sample route was lost after fallback');
+  react.render(<App rendererPlugins={[]} />);
+  await until(() => useLauncher.getState().page === 'home' && shell.dataset.workbench === 'oucl.workbench', 'Removing plugins did not restore the official workbench');
+  check(!document.querySelector(`[data-page="${exampleRoute}"]`), 'Removed route is still visible');
+  react.render(<App rendererPlugins={plugins} />);
+  top('settings'); await delay(15); enable('pages');
+  top('tools');
+
   await tools(m.uiMultiplayerCenter); const address = 'tcp://relay.example.net:11010';
   const input = element<HTMLInputElement>('input[placeholder^="tcp://"]'); const fields = input.closest('details')!;
   fields.open = true;

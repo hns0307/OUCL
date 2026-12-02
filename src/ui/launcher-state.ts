@@ -10,7 +10,7 @@ import type { InstanceLoaderIdentity } from '../shared/contracts/instances-v2.js
 import type { MessageKey } from '../shared/locales/messages.js';
 import { rendererTaskReads, TaskQuerySession } from './task-query.js';
 
-export type Page = 'home' | 'downloads' | 'announcements' | 'settings' | 'tools';
+export type Page = 'home' | 'downloads' | 'announcements' | 'settings' | 'tools' | `plugin:${string}`;
 interface LauncherState {
   page: Page; setPage(page: Page): void; rootId: string | undefined; setRoot(rootId: string | undefined): void;
   roots: RootSummary[]; rootError: MessageKey | undefined; refreshRoots(): Promise<void>;

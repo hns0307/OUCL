@@ -1,4 +1,8 @@
 export const MESSAGES = {
+  uiPluginExamples: '界面扩展示例', uiPluginEnableExamples: '显示示例卡片和页面',
+  uiPluginReplaceHome: '使用示例首页', uiPluginReplaceWorkbench: '使用右侧栏工作台',
+  uiPluginExampleCard: '社团入口示例',
+  uiPluginExamplePage: '示例页面', uiPluginRouteFailed: '此扩展页面无法显示，可通过导航返回首页。',
   onlineToolsTitle: '在线工具', onlineToolsUnconfigured: '尚未配置在线工具站点。', onlineToolsHint: '在线页面在独立临时环境中打开，关闭后清理浏览数据。',
   onlineToolsOpen: '打开工具', onlineToolsClose: '关闭在线工具', onlineToolsRetry: '重试加载', onlineToolsState: '工具状态',
   onlineToolsClosed: '已关闭', onlineToolsLoading: '正在加载', onlineToolsReady: '已打开', onlineToolsFailed: '加载或清理失败，请关闭后重试。', onlineToolsClosing: '正在关闭',
