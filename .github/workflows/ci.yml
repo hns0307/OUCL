@@ -29,12 +29,35 @@ jobs:
       - &setup-pnpm
         name: Install pinned pnpm
         run: npm install --global (node -p "require('./package.json').packageManager")
+      - name: Select a fixed NTFS checkout for native file tests
+        shell: pwsh
+        run: |
+          function Test-FixedNtfs($directory) {
+            $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($directory))
+            return $drive.DriveType -eq 'Fixed' -and $drive.DriveFormat -eq 'NTFS'
+          }
+          $checkout = $env:GITHUB_WORKSPACE
+          if (-not (Test-FixedNtfs $checkout)) {
+            $local = [Environment]::GetFolderPath('LocalApplicationData')
+            if (-not (Test-FixedNtfs $local)) { throw 'Native file tests require a fixed NTFS volume.' }
+            $checkout = Join-Path $local ([IO.Path]::GetRandomFileName())
+            git worktree add --detach $checkout HEAD
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Write-Host "Running engineering checks on $checkout (fixed NTFS)"
+          "OUCL_ENGINEERING_CHECKOUT=$checkout" >> $env:GITHUB_ENV
       - &install
         name: Install locked dependencies
         id: install
+        working-directory: ${{ env.OUCL_ENGINEERING_CHECKOUT || github.workspace }}
         run: pnpm install --frozen-lockfile
       - name: Type check, lint, test with coverage, and build
-        run: pnpm check
+        working-directory: ${{ env.OUCL_ENGINEERING_CHECKOUT }}
+        shell: pwsh
+        run: |
+          $temporary = New-Item -ItemType Directory -Force (Join-Path $PWD 'tmp')
+          $env:TMP = $env:TEMP = $temporary.FullName
+          pnpm check
 
   windows-runtime:
     runs-on: windows-latest
